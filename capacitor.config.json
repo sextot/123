@@ -1,0 +1,14 @@
+{
+  "appId": "com.dela.app",
+  "appName": "Дела",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": {
+    "backgroundColor": "#000000"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#FF8A1F"
+    }
+  }
+}
