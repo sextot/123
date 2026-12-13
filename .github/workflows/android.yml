@@ -1,0 +1,96 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install
+        run: npm install
+
+      - name: Copy web app
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Icon (optional)
+        continue-on-error: true
+        run: |
+          npm install --no-save @capacitor/assets
+          npx capacitor-assets generate --android --iconBackgroundColor '#0D0D0F' --iconBackgroundColorDark '#0D0D0F'
+
+      - name: Patch Android project
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/><uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/><application#' $M
+          mkdir -p android/app/src/main/java/com/dela/app
+          cat > android/app/src/main/java/com/dela/app/MainActivity.java <<'JAVA'
+          package com.dela.app;
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.Window;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  try {
+                      Window w = getWindow();
+                      w.setStatusBarColor(Color.BLACK);
+                      w.setNavigationBarColor(Color.BLACK);
+                      WindowInsetsControllerCompat c = new WindowInsetsControllerCompat(w, w.getDecorView());
+                      c.setAppearanceLightStatusBars(false);
+                      c.setAppearanceLightNavigationBars(false);
+                      WindowManager.LayoutParams p = w.getAttributes();
+                      p.preferredRefreshRate = 120f;
+                      w.setAttributes(p);
+                  } catch (Exception e) { }
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().getSettings().setTextZoom(100);
+                  }
+              }
+          }
+          JAVA
+          sed -i 's#@drawable/splash#@android:color/black#' android/app/src/main/res/values/styles.xml
+
+      - name: Permanent signing key
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+
+      - name: Sync
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dela-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
